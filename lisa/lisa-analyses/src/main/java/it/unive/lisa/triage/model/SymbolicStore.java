@@ -324,8 +324,13 @@ public final class SymbolicStore {
 	 * {@code a + 1} of {@code (a if c else b) + 1) * (a + 1)}), and restricting
 	 * the store to the cases where that one computed it would drop executions
 	 * where it computed something else. Expressions computed at several points
-	 * (e.g., a value read and then yielded by another expression) are
-	 * ambiguous, and do not restrict the cases.
+	 * (e.g., a value computed by an operand and then yielded by the expression
+	 * containing it, as the operand deciding a short-circuit operator) are
+	 * attributed to the one of those points closest to the given one among its
+	 * (transitive) operands (e.g., the short-circuit operator, rather than its
+	 * operand, that computed the value also in the executions where the
+	 * operator yields the other operand): they are ambiguous, and do not
+	 * restrict the cases, if no point or more than one point is the closest.
 	 *
 	 * @param expression the expression
 	 * @param pp         the program point evaluating the expression, or
@@ -345,6 +350,59 @@ public final class SymbolicStore {
 	}
 
 	/**
+	 * As {@link #restrictTo(SymbolicExpression, Set)}, where the expressions
+	 * computed at several points are attributed to the one closest to the
+	 * evaluating point, by the given depths of the points among its operands.
+	 */
+	private SymbolicStore restrictTo(
+			SymbolicExpression expression,
+			Map<ProgramPoint, Integer> depths) {
+		TagIndex index = index();
+		Map<SymbolicExpression, Set<ProgramPoint>> points = index.points;
+		Map<SymbolicExpression, SymbolicExpression> equal = new HashMap<>();
+		// (in the order of the cases, as the first equal expression is kept)
+		for (int i = 0; i < index.pointOf.size(); i++)
+			if (depths.containsKey(index.pointOf.get(i)))
+				equal.putIfAbsent(index.expressions.get(i), index.expressions.get(i));
+		List<SymbolicExpression> relevant = new ArrayList<>();
+		collect(expression, points.keySet(), equal, relevant);
+		SymbolicStore result = this;
+		for (SymbolicExpression r : relevant) {
+			ProgramPoint where = closest(points.get(r), depths);
+			if (where != null)
+				result = result.restrictTo(where, r);
+		}
+		return result;
+	}
+
+	/**
+	 * Yields the only point of the given ones, if it is a single one, or the
+	 * only one closest to the evaluating point by the given depths, or
+	 * {@code null} if there is none or there are several.
+	 */
+	private static ProgramPoint closest(
+			Set<ProgramPoint> where,
+			Map<ProgramPoint, Integer> depths) {
+		if (where.size() == 1)
+			return where.iterator().next();
+		ProgramPoint best = null;
+		int bestDepth = Integer.MAX_VALUE;
+		boolean tie = false;
+		for (ProgramPoint p : where) {
+			Integer d = depths.get(p);
+			if (d == null)
+				continue;
+			if (d < bestDepth) {
+				best = p;
+				bestDepth = d;
+				tie = false;
+			} else if (d == bestDepth)
+				tie = true;
+		}
+		return tie ? null : best;
+	}
+
+	/**
 	 * As {@link #restrictTo(SymbolicExpression, ProgramPoint)}, recognizing by
 	 * equality the expressions computed at the given (canonical) points.
 	 *
@@ -359,48 +417,45 @@ public final class SymbolicStore {
 			Set<ProgramPoint> operands) {
 		if (computed.isEmpty() || cases.size() < 2)
 			return this;
-		// the points where each computed expression (by identity) is
-		// computed, and the expressions computed by the operands by equality
-		TagIndex index = index();
-		Map<SymbolicExpression, Set<ProgramPoint>> points = index.points;
-		Map<SymbolicExpression, SymbolicExpression> equal = new HashMap<>();
-		// (in the order of the cases, as the first equal expression is kept)
-		for (int i = 0; i < index.pointOf.size(); i++)
-			if (operands.contains(index.pointOf.get(i)))
-				equal.putIfAbsent(index.expressions.get(i), index.expressions.get(i));
-		List<SymbolicExpression> relevant = new ArrayList<>();
-		collect(expression, points.keySet(), equal, relevant);
-		SymbolicStore result = this;
-		for (SymbolicExpression r : relevant) {
-			Set<ProgramPoint> where = points.get(r);
-			if (where.size() == 1)
-				result = result.restrictTo(where.iterator().next(), r);
-		}
-		return result;
+		// all points at the same depth: expressions computed at several of
+		// them are ambiguous
+		Map<ProgramPoint, Integer> depths = new IdentityHashMap<>();
+		for (ProgramPoint p : operands)
+			depths.put(p, 0);
+		return restrictTo(expression, depths);
 	}
 
 	/**
 	 * Yields the canonical points (see {@link #canonical(ProgramPoint)}) of the
 	 * given program point and of its (transitive) operands, that is, the points
-	 * whose computations the given one might use.
+	 * whose computations the given one might use, each with its depth (the
+	 * point itself is at depth 0, its operands at depth 1, and so on).
 	 */
-	private static Set<ProgramPoint> operandsOf(
+	private static Map<ProgramPoint, Integer> operandsOf(
 			ProgramPoint pp) {
-		Set<ProgramPoint> result = Collections.newSetFromMap(new IdentityHashMap<>());
+		Map<ProgramPoint, Integer> result = new IdentityHashMap<>();
 		if (pp == null)
 			return result;
-		List<ProgramPoint> work = new ArrayList<>(List.of(pp, canonical(pp)));
-		while (!work.isEmpty()) {
-			ProgramPoint current = work.remove(work.size() - 1);
-			if (!result.add(current))
-				continue;
-			Expression[] subs = current instanceof NaryExpression ? ((NaryExpression) current).getSubExpressions()
-					: current instanceof NaryStatement ? ((NaryStatement) current).getSubExpressions() : null;
-			if (subs != null)
-				for (Expression sub : subs) {
-					work.add(sub);
-					work.add(canonical(sub));
-				}
+		// breadth first, so that each point gets its least depth
+		List<ProgramPoint> level = new ArrayList<>(List.of(pp, canonical(pp)));
+		int depth = 0;
+		while (!level.isEmpty()) {
+			List<ProgramPoint> next = new ArrayList<>();
+			for (ProgramPoint current : level) {
+				if (result.containsKey(current))
+					continue;
+				result.put(current, depth);
+				Expression[] subs = current instanceof NaryExpression
+						? ((NaryExpression) current).getSubExpressions()
+						: current instanceof NaryStatement ? ((NaryStatement) current).getSubExpressions() : null;
+				if (subs != null)
+					for (Expression sub : subs) {
+						next.add(sub);
+						next.add(canonical(sub));
+					}
+			}
+			level = next;
+			depth++;
 		}
 		return result;
 	}
