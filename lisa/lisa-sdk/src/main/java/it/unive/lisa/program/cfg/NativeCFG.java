@@ -109,6 +109,10 @@ public class NativeCFG
 			NaryExpression instance = (NaryExpression) builder
 					.invoke(null, original.getCFG(), original.getLocation(), params);
 			((PluggableStatement) instance).setOriginatingStatement(original);
+			// the construct is evaluated on behalf of the original statement,
+			// that contains it (e.g., the errors it raises are raised in the
+			// node of the original statement, and caught by its handlers)
+			instance.setParentStatement(original);
 			return instance;
 		} catch (NoSuchMethodException | SecurityException | IllegalAccessException | IllegalArgumentException
 				| InvocationTargetException e) {
