@@ -327,10 +327,10 @@ public final class SymbolicStore {
 	 * (e.g., a value computed by an operand and then yielded by the expression
 	 * containing it, as the operand deciding a short-circuit operator) are
 	 * attributed to the one of those points closest to the given one among its
-	 * (transitive) operands (e.g., the short-circuit operator, rather than its
-	 * operand, that computed the value also in the executions where the
-	 * operator yields the other operand): they are ambiguous, and do not
-	 * restrict the cases, if no point or more than one point is the closest.
+	 * (transitive) operands, if the others are its operands (e.g., the
+	 * short-circuit operator, rather than its operand, that computed the value
+	 * also in the executions where the operator yields the other operand):
+	 * they are ambiguous otherwise, and do not restrict the cases.
 	 *
 	 * @param expression the expression
 	 * @param pp         the program point evaluating the expression, or
@@ -377,8 +377,10 @@ public final class SymbolicStore {
 
 	/**
 	 * Yields the only point of the given ones, if it is a single one, or the
-	 * only one closest to the evaluating point by the given depths, or
-	 * {@code null} if there is none or there are several.
+	 * only one closest to the evaluating point by the given depths, if all the
+	 * others are its (transitive) operands (that is, the expression has been
+	 * computed by an operand and yielded by the expressions containing it), or
+	 * {@code null} otherwise.
 	 */
 	private static ProgramPoint closest(
 			Set<ProgramPoint> where,
@@ -399,7 +401,13 @@ public final class SymbolicStore {
 			} else if (d == bestDepth)
 				tie = true;
 		}
-		return tie ? null : best;
+		if (best == null || tie)
+			return null;
+		Set<ProgramPoint> operands = operandsOf(best).keySet();
+		for (ProgramPoint p : where)
+			if (!operands.contains(p))
+				return null;
+		return best;
 	}
 
 	/**
