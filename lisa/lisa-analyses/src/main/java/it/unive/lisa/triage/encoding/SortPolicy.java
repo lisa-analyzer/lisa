@@ -8,6 +8,7 @@ import it.unive.lisa.triage.model.SharedValue;
 import it.unive.lisa.triage.smt.Sort;
 import it.unive.lisa.type.CharacterType;
 import it.unive.lisa.type.Type;
+import it.unive.lisa.type.TypeSystem;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Map;
@@ -43,6 +44,12 @@ public class SortPolicy {
 	private final Map<String, Type> fields;
 
 	/**
+	 * The type system of the program, deciding the instances of each type (see
+	 * {@link #covers(Type, Sort)}), or {@code null} if unknown.
+	 */
+	private final TypeSystem typeSystem;
+
+	/**
 	 * Builds the policy, with no knowledge of the types of the program.
 	 *
 	 * @param types the runtime types that each identifier might have (an
@@ -67,7 +74,7 @@ public class SortPolicy {
 	public SortPolicy(
 			Map<Identifier, Set<Type>> types,
 			Collection<Type> programTypes) {
-		this(types, programTypes, Collections.emptyMap(), true, false);
+		this(types, programTypes, Collections.emptyMap(), true, false, null);
 	}
 
 	/**
@@ -89,7 +96,7 @@ public class SortPolicy {
 			Map<Identifier, Set<Type>> types,
 			Collection<Type> programTypes,
 			Map<String, Type> fields) {
-		this(types, programTypes, fields, true, false);
+		this(types, programTypes, fields, true, false, null);
 	}
 
 	private SortPolicy(
@@ -97,7 +104,9 @@ public class SortPolicy {
 			Collection<Type> programTypes,
 			Map<String, Type> fields,
 			boolean floats,
-			boolean doubleFloats) {
+			boolean doubleFloats,
+			TypeSystem typeSystem) {
+		this.typeSystem = typeSystem;
 		this.fields = fields;
 		this.floats = floats;
 		this.doubleFloats = doubleFloats;
@@ -106,12 +115,30 @@ public class SortPolicy {
 	}
 
 	/**
-	 * Yields {@code true} if every value encoded with the given sort has a type
-	 * that can be assigned to the given one, that is, if all the types of the
-	 * program encoded with that sort can be assigned to the given one (e.g., if
-	 * {@code int} is the only integral type of the program, it covers all
-	 * integer values). Yields {@code false} if the types of the program are
-	 * unknown.
+	 * Yields a policy deciding the same sorts as this one, that decides the
+	 * instances of the types through the given type system (see
+	 * {@link #covers(Type, Sort)}).
+	 *
+	 * @param typeSystem the type system of the program
+	 *
+	 * @return the policy
+	 */
+	public SortPolicy withTypeSystem(
+			TypeSystem typeSystem) {
+		return new SortPolicy(types, programTypes, fields, floats, doubleFloats, typeSystem);
+	}
+
+	/**
+	 * Yields {@code true} if every value encoded with the given sort is an
+	 * instance of the given type (see
+	 * {@link it.unive.lisa.symbolic.value.operator.binary.TypeCheck}), that is,
+	 * if all the types of the program encoded with that sort are instances of
+	 * the given one (e.g., if {@code int} is the only integral type of the
+	 * program, it covers all integer values, while a {@code long} does not
+	 * cover them if the program has {@code int}s, that can be assigned to a
+	 * {@code long} but are not {@code long}s). The instances are decided by the
+	 * type system, if known, and by assignability otherwise. Yields
+	 * {@code false} if the types of the program are unknown.
 	 *
 	 * @param target the type
 	 * @param sort   the sort, that must not be {@link ValueSort#SORT}
@@ -123,10 +150,11 @@ public class SortPolicy {
 			Sort sort) {
 		if (programTypes == null)
 			return false;
+		Set<Type> instances = typeSystem == null ? null : target.allInstances(typeSystem);
 		boolean any = false;
 		for (Type t : programTypes)
 			if (sortOf(t).equals(sort)) {
-				if (!t.canBeAssignedTo(target))
+				if (instances != null ? !instances.contains(t) : !t.canBeAssignedTo(target))
 					return false;
 				any = true;
 			}
@@ -218,7 +246,7 @@ public class SortPolicy {
 	 * @return the policy
 	 */
 	public SortPolicy withoutFloats() {
-		return new SortPolicy(types, programTypes, fields, false, doubleFloats);
+		return new SortPolicy(types, programTypes, fields, false, doubleFloats, typeSystem);
 	}
 
 	/**
@@ -231,7 +259,7 @@ public class SortPolicy {
 	 * @return the policy
 	 */
 	public SortPolicy withDoubleFloats() {
-		return new SortPolicy(types, programTypes, fields, floats, true);
+		return new SortPolicy(types, programTypes, fields, floats, true, typeSystem);
 	}
 
 	/**

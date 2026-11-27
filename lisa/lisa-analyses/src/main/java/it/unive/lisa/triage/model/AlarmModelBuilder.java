@@ -651,7 +651,8 @@ public final class AlarmModelBuilder {
 		}
 		// the sorts of the types, telling apart the ones that frontends
 		// might encode with the same sort (e.g., floats of different sizes)
-		SortPolicy typeSorts = new SortPolicy(Collections.emptyMap(), bad.getProgram().getTypes().getTypes());
+		SortPolicy typeSorts = new SortPolicy(Collections.emptyMap(), bad.getProgram().getTypes().getTypes())
+				.withTypeSystem(bad.getProgram().getTypes());
 		for (ModelLocation loc : locations) {
 			Statement node = loc.getNode();
 			ConstraintExporter<A, D> exporter = exporters.computeIfAbsent(loc.getFrame(),
@@ -763,7 +764,8 @@ public final class AlarmModelBuilder {
 				seeds,
 				vocabulary,
 				new SortPolicy(types, bad.getProgram().getTypes().getTypes(),
-						cache.typedFields() ? factory.getHeapModel().fieldTypes() : Collections.emptyMap()),
+						cache.typedFields() ? factory.getHeapModel().fieldTypes() : Collections.emptyMap())
+						.withTypeSystem(bad.getProgram().getTypes()),
 				factory.getValues(),
 				parameters,
 				confirmable,
