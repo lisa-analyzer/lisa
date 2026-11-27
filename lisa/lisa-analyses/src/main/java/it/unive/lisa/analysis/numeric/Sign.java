@@ -162,10 +162,15 @@ public class Sign
 				return SignLattice.NEG;
 			else
 				return top();
-		else if (operator instanceof ModuloOperator)
-			return right;
-		else if (operator instanceof RemainderOperator)
-			return left;
+		else if (operator instanceof ModuloOperator || operator instanceof RemainderOperator)
+			// the result has the sign of the divisor (modulo) or of the
+			// dividend (remainder), but it might be zero
+			if (right.isZero())
+				return SignLattice.BOTTOM;
+			else if (left.isZero())
+				return SignLattice.ZERO;
+			else
+				return top();
 		else if (operator instanceof MultiplicationOperator)
 			if (left.isZero() || right.isZero())
 				return SignLattice.ZERO;

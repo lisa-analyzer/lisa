@@ -334,6 +334,12 @@ public class ConstantValuePropagation
 		Object lVal = left.getValue();
 		Object rVal = right.getValue();
 
+		if ((operator instanceof DivisionOperator || operator instanceof ModuloOperator
+				|| operator instanceof RemainderOperator) && integralZero(lVal, rVal))
+			// integral division by zero: no value (floating point numbers
+			// yield infinities or NaN instead)
+			return bottom();
+
 		if (operator instanceof AdditionOperator) {
 			if (lVal instanceof Character)
 				lVal = (int) ((Character) lVal).charValue();
@@ -1242,6 +1248,17 @@ public class ConstantValuePropagation
 						e,
 						ComparisonEq.INSTANCE,
 						pp.getLocation()));
+	}
+
+	// whether the divisor is an integral zero, and the dividend is integral
+	private static boolean integralZero(
+			Object left,
+			Object right) {
+		if (left instanceof Double || left instanceof Float || right instanceof Double || right instanceof Float)
+			return false;
+		if (right instanceof Character)
+			return ((Character) right).charValue() == 0;
+		return right instanceof Number && ((Number) right).longValue() == 0;
 	}
 
 	/**

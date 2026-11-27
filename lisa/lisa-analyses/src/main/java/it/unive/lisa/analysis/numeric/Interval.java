@@ -505,18 +505,18 @@ public class Interval
 				// negative)
 				// - [0,r.high-1] if r.low > 0 (fully
 				// positive)
-				// - [r.low+1,r.high-1] otherwise
+				// - [min(r.low+1,0),max(r.high-1,0)] otherwise
 				if (right.getHigh().compareTo(MathNumber.ZERO) < 0)
 					return new IntInterval(right.getLow().add(MathNumber.ONE), MathNumber.ZERO);
 				else if (right.getLow().compareTo(MathNumber.ZERO) > 0)
 					return new IntInterval(MathNumber.ZERO,
 							right.getHigh().subtract(MathNumber.ONE));
 				else
+					// the divisor might be negative or positive (but not
+					// zero, that yields no result): zero is always possible
 					return new IntInterval(
-							right.getLow().compareTo(MathNumber.ZERO) < 0
-									? right.getLow().add(MathNumber.ONE)
-									: MathNumber.ZERO,
-							right.getHigh().subtract(MathNumber.ONE));
+							right.getLow().add(MathNumber.ONE).min(MathNumber.ZERO),
+							right.getHigh().subtract(MathNumber.ONE).max(MathNumber.ZERO));
 			}
 		else if (operator instanceof RemainderOperator)
 			if (right.is(0))

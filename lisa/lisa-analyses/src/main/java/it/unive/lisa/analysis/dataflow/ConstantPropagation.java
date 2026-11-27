@@ -25,6 +25,7 @@ import it.unive.lisa.symbolic.value.operator.AdditionOperator;
 import it.unive.lisa.symbolic.value.operator.DivisionOperator;
 import it.unive.lisa.symbolic.value.operator.ModuloOperator;
 import it.unive.lisa.symbolic.value.operator.MultiplicationOperator;
+import it.unive.lisa.symbolic.value.operator.RemainderOperator;
 import it.unive.lisa.symbolic.value.operator.SubtractionOperator;
 import it.unive.lisa.symbolic.value.operator.unary.NumericNegation;
 import it.unive.lisa.util.representation.ListRepresentation;
@@ -148,6 +149,10 @@ public class ConstantPropagation
 			if (expression.getOperator() instanceof DivisionOperator)
 				return right == 0 ? null : left / right;
 			if (expression.getOperator() instanceof ModuloOperator)
+				// the sign of the divisor (see ModuloOperator)
+				return right == 0 ? null : Math.floorMod(left, right);
+			if (expression.getOperator() instanceof RemainderOperator)
+				// the sign of the dividend (see RemainderOperator)
 				return right == 0 ? null : left % right;
 			if (expression.getOperator() instanceof MultiplicationOperator)
 				return left * right;

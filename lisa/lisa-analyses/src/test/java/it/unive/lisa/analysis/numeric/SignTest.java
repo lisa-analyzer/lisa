@@ -234,18 +234,26 @@ public class SignTest {
 
 	@Test
 	void evalModulo() throws SemanticException {
-		// modulo returns the sign of the right operand
-		assertEquals(SignLattice.POS, evalBin(NumericNonOverflowingMod.INSTANCE, SignLattice.NEG, SignLattice.POS));
-		assertEquals(SignLattice.NEG, evalBin(NumericNonOverflowingMod.INSTANCE, SignLattice.POS, SignLattice.NEG));
+		// modulo has the sign of the right operand, but it might be zero
+		// (e.g., -3 % 3)
+		assertEquals(SignLattice.TOP, evalBin(NumericNonOverflowingMod.INSTANCE, SignLattice.NEG, SignLattice.POS));
+		assertEquals(SignLattice.TOP, evalBin(NumericNonOverflowingMod.INSTANCE, SignLattice.POS, SignLattice.NEG));
 		assertEquals(SignLattice.TOP, evalBin(NumericNonOverflowingMod.INSTANCE, SignLattice.NEG, SignLattice.TOP));
+		// zero dividend, and no result with a zero divisor
+		assertEquals(SignLattice.ZERO, evalBin(NumericNonOverflowingMod.INSTANCE, SignLattice.ZERO, SignLattice.POS));
+		assertEquals(SignLattice.BOTTOM, evalBin(NumericNonOverflowingMod.INSTANCE, SignLattice.POS, SignLattice.ZERO));
 	}
 
 	@Test
 	void evalRemainder() throws SemanticException {
-		// remainder returns the sign of the left operand
-		assertEquals(SignLattice.POS, evalBin(NumericNonOverflowingRem.INSTANCE, SignLattice.POS, SignLattice.NEG));
-		assertEquals(SignLattice.NEG, evalBin(NumericNonOverflowingRem.INSTANCE, SignLattice.NEG, SignLattice.POS));
+		// remainder has the sign of the left operand, but it might be zero
+		// (e.g., 3 % -3)
+		assertEquals(SignLattice.TOP, evalBin(NumericNonOverflowingRem.INSTANCE, SignLattice.POS, SignLattice.NEG));
+		assertEquals(SignLattice.TOP, evalBin(NumericNonOverflowingRem.INSTANCE, SignLattice.NEG, SignLattice.POS));
 		assertEquals(SignLattice.TOP, evalBin(NumericNonOverflowingRem.INSTANCE, SignLattice.TOP, SignLattice.POS));
+		// zero dividend, and no result with a zero divisor
+		assertEquals(SignLattice.ZERO, evalBin(NumericNonOverflowingRem.INSTANCE, SignLattice.ZERO, SignLattice.NEG));
+		assertEquals(SignLattice.BOTTOM, evalBin(NumericNonOverflowingRem.INSTANCE, SignLattice.NEG, SignLattice.ZERO));
 	}
 
 	// --- evalBinaryExpression: Multiplication ---
