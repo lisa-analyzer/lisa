@@ -4,6 +4,7 @@ import it.unive.lisa.analysis.AbstractDomain;
 import it.unive.lisa.analysis.AbstractLattice;
 import it.unive.lisa.analysis.SemanticException;
 import it.unive.lisa.checks.semantic.SemanticTool;
+import it.unive.lisa.checks.verification.ErrorViolation;
 import it.unive.lisa.checks.verification.IndividualWarningVerifier;
 import it.unive.lisa.checks.verification.VerificationOutcome;
 import it.unive.lisa.checks.verification.VerificationResult;
@@ -267,8 +268,10 @@ public class FirstViolationVerifier<A extends AbstractLattice<A>, D extends Abst
 		List<StatementMessage> ordered = byStatement(warnings);
 		Map<StatementMessage, VerificationResult> results = new LinkedHashMap<>();
 		try {
-			if (cheapPhase && phase(cheap, tool, ordered, results, deadline))
+			if (cheapPhase && phase(cheap, tool, ordered, results, deadline)) {
+				throwers(tool, ordered, results, deadline);
 				return results;
+			}
 			if (phase(expensive, tool, ordered, results, deadline))
 				return results;
 			if (reverification && deadline != Long.MAX_VALUE && expensive instanceof TimeLimited)
@@ -278,6 +281,42 @@ public class FirstViolationVerifier<A extends AbstractLattice<A>, D extends Abst
 			for (IndividualWarningVerifier<A, D> verifier : List.of(cheap, expensive))
 				if (verifier instanceof TimeLimited)
 					((TimeLimited) verifier).setTimeLimit(0);
+		}
+	}
+
+	/**
+	 * Verifies again, with the expensive verifier, the error violations
+	 * confirmed by the cheap one without telling which statement raises the
+	 * error (e.g., since all the executions reaching the end of the main method
+	 * raise an error, but at different statements), so that the confirmation
+	 * names the statement raising it (e.g., for the witnesses of the
+	 * violation). A violation that the expensive verifier does not confirm
+	 * keeps the confirmation of the cheap one.
+	 */
+	private void throwers(
+			SemanticTool<A, D> tool,
+			List<StatementMessage> warnings,
+			Map<StatementMessage, VerificationResult> results,
+			long deadline)
+			throws SemanticException {
+		boolean initialized = false;
+		for (StatementMessage warning : warnings) {
+			VerificationResult previous = results.get(warning);
+			if (previous == null || previous.getOutcome() != VerificationOutcome.CONFIRMED
+					|| previous.getThrower() != null || !(warning.getViolation() instanceof ErrorViolation))
+				continue;
+			long now = System.currentTimeMillis();
+			if (now >= deadline)
+				return;
+			if (!initialized) {
+				expensive.init(tool);
+				initialized = true;
+			}
+			if (deadline != Long.MAX_VALUE && expensive instanceof TimeLimited)
+				((TimeLimited) expensive).setTimeLimit(deadline - now);
+			VerificationResult result = expensive.verify(tool, warning);
+			if (result.getOutcome() == VerificationOutcome.CONFIRMED && result.getThrower() != null)
+				results.put(warning, result);
 		}
 	}
 

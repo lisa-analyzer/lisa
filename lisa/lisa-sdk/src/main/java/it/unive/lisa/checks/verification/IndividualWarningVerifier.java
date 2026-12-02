@@ -248,9 +248,30 @@ public abstract class IndividualWarningVerifier<A extends AbstractLattice<A>, D 
 		// confirm the violation, and the statements raising them are
 		// verified otherwise
 		if (direct.getOutcome() == VerificationOutcome.CONFIRMED
-				&& throwers.values().stream().allMatch(types -> types.stream().allMatch(error::confirms)))
-			return direct;
+				&& throwers.values().stream().allMatch(types -> types.stream().allMatch(error::confirms))) {
+			// the confirmation tells which statement raises the error only if
+			// a single one raises them: otherwise, the statements are
+			// verified to find one raising it (e.g., for the witnesses of the
+			// violation), and the confirmation holds anyway
+			if (throwers.size() == 1)
+				return direct.withThrower(throwers.keySet().iterator().next());
+			VerificationResult individual = verifyThrowers(result, violation, error, throwers);
+			return individual.getOutcome() == VerificationOutcome.CONFIRMED ? individual : direct;
+		}
 
+		return verifyThrowers(result, violation, error, throwers);
+	}
+
+	/**
+	 * Verifies the given error violation at the given statements raising the
+	 * errors it reports, until one confirms it.
+	 */
+	private VerificationResult verifyThrowers(
+			AnalyzedCFG<A> result,
+			Violation violation,
+			ErrorViolation error,
+			Map<Statement, Set<Type>> throwers)
+			throws SemanticException {
 		// statements raising the errors themselves are verified before calls,
 		// whose errors are raised by their callees (that are usually costlier
 		// to verify), in the order of the program

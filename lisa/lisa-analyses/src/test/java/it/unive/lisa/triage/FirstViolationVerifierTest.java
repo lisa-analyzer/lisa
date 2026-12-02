@@ -1,6 +1,8 @@
 package it.unive.lisa.triage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -354,16 +356,20 @@ public class FirstViolationVerifierTest {
 	@Test
 	public void errorsReachingAllExitsAreConfirmed() throws Exception {
 		// every execution ends with an error, but no single throw is always
-		// executed: reachability confirms the warning, with no inputs
+		// executed: reachability confirms the warning, without telling which
+		// throw raises the error
 		Map<String, Message> warnings = analyze("class A { ~A() {} }\n"
 				+ "class test { both(x) { if (x > 0)\n throw new A();\n else\n throw new A(); } }",
 				new WarnOnFirstThrow<>());
 		assertTrue(warnings.get("both").getVerdict().isConfirmed(), warnings.toString());
-		assertTrue(warnings.get("both").getVerdict().getReproducingInputs().isEmpty(), warnings.toString());
+
+		// pdr then tells which throw raises it, with the reproducing inputs
+		assumeTrue(SmtLibProcessSolver.isZ3Available(), "z3 is not available");
+		assertNotNull(warnings.get("both").getVerdict().getThrower(), warnings.toString());
+		assertFalse(warnings.get("both").getVerdict().getReproducingInputs().isEmpty(), warnings.toString());
 
 		// some executions return normally: reachability cannot confirm the
 		// warning, while pdr does, with a positive x
-		assumeTrue(SmtLibProcessSolver.isZ3Available(), "z3 is not available");
 		warnings = analyze("class A { ~A() {} }\n"
 				+ "class test { some(x) { if (x > 0)\n throw new A();\n return x; } }",
 				new WarnOnFirstThrow<>());
