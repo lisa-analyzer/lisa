@@ -329,8 +329,8 @@ public final class SymbolicStore {
 	 * attributed to the one of those points closest to the given one among its
 	 * (transitive) operands, if the others are its operands (e.g., the
 	 * short-circuit operator, rather than its operand, that computed the value
-	 * also in the executions where the operator yields the other operand):
-	 * they are ambiguous otherwise, and do not restrict the cases.
+	 * also in the executions where the operator yields the other operand): they
+	 * are ambiguous otherwise, and do not restrict the cases.
 	 *
 	 * @param expression the expression
 	 * @param pp         the program point evaluating the expression, or

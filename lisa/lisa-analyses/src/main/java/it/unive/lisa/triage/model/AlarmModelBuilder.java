@@ -765,7 +765,7 @@ public final class AlarmModelBuilder {
 				vocabulary,
 				new SortPolicy(types, bad.getProgram().getTypes().getTypes(),
 						cache.typedFields() ? factory.getHeapModel().fieldTypes() : Collections.emptyMap())
-						.withTypeSystem(bad.getProgram().getTypes()),
+								.withTypeSystem(bad.getProgram().getTypes()),
 				factory.getValues(),
 				parameters,
 				confirmable,

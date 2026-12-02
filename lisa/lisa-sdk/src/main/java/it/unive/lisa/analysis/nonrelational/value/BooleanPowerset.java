@@ -1,8 +1,5 @@
 package it.unive.lisa.analysis.nonrelational.value;
 
-import it.unive.lisa.type.TypeTokenType;
-import it.unive.lisa.type.TypeSystem;
-import java.util.HashSet;
 import it.unive.lisa.analysis.SemanticException;
 import it.unive.lisa.analysis.SemanticOracle;
 import it.unive.lisa.analysis.value.BooleanAbstraction;
@@ -39,7 +36,10 @@ import it.unive.lisa.symbolic.value.operator.binary.TypeCheck;
 import it.unive.lisa.symbolic.value.operator.ternary.StringStartsWithFromIndex;
 import it.unive.lisa.symbolic.value.operator.unary.LogicalNegation;
 import it.unive.lisa.type.Type;
+import it.unive.lisa.type.TypeSystem;
+import it.unive.lisa.type.TypeTokenType;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Set;
 
 /**
@@ -352,8 +352,8 @@ public class BooleanPowerset
 
 	/**
 	 * Decides a {@link TypeCheck}: whether the runtime types of the value are
-	 * instances of the types of the type tokens the second operand evaluates
-	 * to (see {@link Type#allInstances(TypeSystem)}). Several tokens are
+	 * instances of the types of the type tokens the second operand evaluates to
+	 * (see {@link Type#allInstances(TypeSystem)}). Several tokens are
 	 * alternatives: the value is surely an instance only if it is one of every
 	 * token, and surely not one only if it is not one of any token.
 	 */
