@@ -751,9 +751,7 @@ public class AlarmModel {
 								? ((InputValue) fresh.getValue()).getSource().getDescription()
 								: fresh.getValue() instanceof SummaryValue
 										? "summary of " + ((SummaryValue) fresh.getValue()).getReason()
-										: fresh.getValue() instanceof SharedValue
-												? "value of " + ((SharedValue) fresh.getValue()).getNamed()
-												: "allocated references")
+										: "allocated references")
 						.append("\n");
 		}
 
