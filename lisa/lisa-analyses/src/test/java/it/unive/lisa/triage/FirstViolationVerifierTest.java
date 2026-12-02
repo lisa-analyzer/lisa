@@ -80,6 +80,22 @@ public class FirstViolationVerifierTest {
 
 	}
 
+	private static class WarnOnErrorsOfAssignments<A extends AbstractLattice<A>, D extends AbstractDomain<A>>
+			implements
+			SemanticCheck<A, D> {
+
+		@Override
+		public boolean visit(
+				SemanticTool<A, D> tool,
+				CFG graph,
+				Statement node) {
+			if (node instanceof Assignment)
+				tool.warnOn(node, Violation.error(), graph.getDescriptor().getName());
+			return true;
+		}
+
+	}
+
 	private static class WarnOnAssignedCalls<A extends AbstractLattice<A>, D extends AbstractDomain<A>>
 			implements
 			SemanticCheck<A, D> {
@@ -216,6 +232,50 @@ public class FirstViolationVerifierTest {
 				long millis) {
 			limit = millis;
 		}
+	}
+
+	/**
+	 * A verifier failing on the first statement it verifies, and confirming the
+	 * violation at the other ones, recording the statements it verifies.
+	 */
+	private static class FailingOnFirst<A extends AbstractLattice<A>, D extends AbstractDomain<A>>
+			extends
+			IndividualWarningVerifier<A, D> {
+
+		private final List<Statement> verified = new ArrayList<>();
+
+		@Override
+		public void init(
+				SemanticTool<A, D> tool) {
+		}
+
+		@Override
+		public VerificationResult verify(
+				AnalyzedCFG<A> result,
+				Statement st,
+				Violation violation) {
+			verified.add(st);
+			if (verified.size() == 1)
+				throw new IllegalStateException("unsupported statement");
+			return VerificationResult.CONFIRMED;
+		}
+	}
+
+	@Test
+	public void failuresAtOneThrowerDoNotPreventTheOthers() throws Exception {
+		// the error of the assignment is raised by two calls: the failure
+		// while verifying the first does not prevent the second from
+		// confirming the violation
+		FailingOnFirst<?, ?> verifier = new FailingOnFirst<>();
+		Map<String, Message> warnings = analyze("class A { ~A() {} }\n"
+				+ "class test {\n"
+				+ "  h(a) { if (a > 0) { throw new A(); } return a; }\n"
+				+ "  g(a) { throw new A(); }\n"
+				+ "  main(y) { def x = this.h(y) + this.g(1); return x; }\n"
+				+ "}", new WarnOnErrorsOfAssignments<>(), true, verifier);
+		assertEquals(2, verifier.verified.size(), verifier.verified.toString());
+		assertTrue(warnings.get("main").getVerdict().isConfirmed(), warnings.toString());
+		assertEquals(verifier.verified.get(1), warnings.get("main").getVerdict().getThrower(), warnings.toString());
 	}
 
 	@Test

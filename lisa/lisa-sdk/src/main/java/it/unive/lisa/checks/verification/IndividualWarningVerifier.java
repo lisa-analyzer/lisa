@@ -145,19 +145,35 @@ public abstract class IndividualWarningVerifier<A extends AbstractLattice<A>, D 
 				tool.getConfiguration().analysis,
 				tool.getConfiguration().shouldSmashError);
 		VerificationResult outcome = VerificationResult.REFUTED;
-		try {
-			for (AnalyzedCFG<A> result : results) {
-				outcome = outcome.lub(verifyIn(analysis, result, st, violation));
-				if (outcome.getOutcome() == VerificationOutcome.CONFIRMED)
-					break;
+		for (AnalyzedCFG<A> result : results) {
+			VerificationResult res;
+			try {
+				res = verifyIn(analysis, result, st, violation);
+			} catch (SemanticException | RuntimeException | AssertionError e) {
+				res = failed(violation, st, e);
 			}
-		} catch (SemanticException | RuntimeException | AssertionError e) {
-			// assertions of the semantics of the statements might fail on the
-			// states used by the verifier (e.g., when replaying statements)
-			LOG.warn("Unable to verify " + violation + " at " + st.getLocation() + ", deeming it possible", e);
-			return new VerificationResult(VerificationOutcome.POSSIBLE, "the verification failed: " + e.getMessage());
+			outcome = outcome.lub(res);
+			if (outcome.getOutcome() == VerificationOutcome.CONFIRMED)
+				break;
 		}
 		return outcome;
+	}
+
+	/**
+	 * Yields the result of a verification of the given violation at the given
+	 * statement that failed with the given exception: the violation is possible
+	 * there. Failures are local to the statement (and to the result) being
+	 * verified, so that the violation is still verified at the other statements
+	 * raising its errors and in the other results: assertions of the semantics
+	 * of the statements might fail on the states used by the verifier (e.g.,
+	 * when replaying statements), or a verifier might not support a statement.
+	 */
+	private static VerificationResult failed(
+			Violation violation,
+			Statement st,
+			Throwable e) {
+		LOG.warn("Unable to verify " + violation + " at " + st.getLocation() + ", deeming it possible", e);
+		return new VerificationResult(VerificationOutcome.POSSIBLE, "the verification failed: " + e.getMessage());
 	}
 
 	/**
@@ -207,7 +223,13 @@ public abstract class IndividualWarningVerifier<A extends AbstractLattice<A>, D 
 			return verify(result, st, violation);
 
 		ErrorViolation error = (ErrorViolation) violation;
-		VerificationResult direct = verifyPropagated(result, st, error);
+		VerificationResult direct;
+		try {
+			direct = verifyPropagated(result, st, error);
+		} catch (SemanticException | RuntimeException | AssertionError e) {
+			// the statements raising the errors are verified anyway
+			direct = failed(violation, st, e);
+		}
 		if (direct.getOutcome() == VerificationOutcome.REFUTED
 				|| (direct.getOutcome() == VerificationOutcome.CONFIRMED && error.getConfirmedType() == null))
 			return direct;
@@ -284,7 +306,13 @@ public abstract class IndividualWarningVerifier<A extends AbstractLattice<A>, D 
 			Statement thrower = ordered.get(i);
 			startThrower(i, ordered.size());
 			// a confirmation tells which statement raises the error
-			VerificationResult res = verify(result, thrower, violation).withThrower(thrower);
+			VerificationResult res;
+			try {
+				res = verify(result, thrower, violation).withThrower(thrower);
+			} catch (SemanticException | RuntimeException | AssertionError e) {
+				// the other statements are verified anyway
+				res = failed(violation, thrower, e);
+			}
 			if (res.getOutcome() == VerificationOutcome.CONFIRMED
 					&& !throwers.get(thrower).stream().allMatch(error::confirms))
 				// the statement might raise errors that do not confirm the
