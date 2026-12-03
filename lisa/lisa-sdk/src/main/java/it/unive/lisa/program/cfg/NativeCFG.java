@@ -75,6 +75,16 @@ public class NativeCFG
 	}
 
 	/**
+	 * Yields the class of the construct that this native cfg is rewritten into
+	 * (see {@link #rewrite(Statement, Expression...)}).
+	 * 
+	 * @return the class of the construct
+	 */
+	public Class<? extends NaryExpression> getConstruct() {
+		return construct;
+	}
+
+	/**
 	 * Produces an {@link NaryExpression} providing the semantics of this native
 	 * cfg. Such native call can be used when a call to this native cfg is found
 	 * within the program to analyze.
@@ -99,6 +109,10 @@ public class NativeCFG
 			NaryExpression instance = (NaryExpression) builder
 					.invoke(null, original.getCFG(), original.getLocation(), params);
 			((PluggableStatement) instance).setOriginatingStatement(original);
+			// the construct is evaluated on behalf of the original statement,
+			// that contains it (e.g., the errors it raises are raised in the
+			// node of the original statement, and caught by its handlers)
+			instance.setParentStatement(original);
 			return instance;
 		} catch (NoSuchMethodException | SecurityException | IllegalAccessException | IllegalArgumentException
 				| InvocationTargetException e) {

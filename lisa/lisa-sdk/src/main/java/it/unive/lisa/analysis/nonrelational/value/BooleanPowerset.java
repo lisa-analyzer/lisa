@@ -28,6 +28,7 @@ import it.unive.lisa.symbolic.value.operator.binary.StringEndsWith;
 import it.unive.lisa.symbolic.value.operator.binary.StringEquals;
 import it.unive.lisa.symbolic.value.operator.binary.StringEqualsIgnoreCase;
 import it.unive.lisa.symbolic.value.operator.binary.StringIsPrefixOf;
+import it.unive.lisa.symbolic.value.operator.binary.StringIsSubstringOf;
 import it.unive.lisa.symbolic.value.operator.binary.StringIsSuffixOf;
 import it.unive.lisa.symbolic.value.operator.binary.StringMatches;
 import it.unive.lisa.symbolic.value.operator.binary.StringStartsWith;
@@ -35,10 +36,11 @@ import it.unive.lisa.symbolic.value.operator.binary.TypeCheck;
 import it.unive.lisa.symbolic.value.operator.ternary.StringStartsWithFromIndex;
 import it.unive.lisa.symbolic.value.operator.unary.LogicalNegation;
 import it.unive.lisa.type.Type;
-import java.util.Collection;
+import it.unive.lisa.type.TypeSystem;
+import it.unive.lisa.type.TypeTokenType;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Set;
-import org.apache.commons.collections4.CollectionUtils;
 
 /**
  * A {@link NonRelationalValueDomain} that tracks sets of boolean values in the
@@ -108,23 +110,14 @@ public class BooleanPowerset
 						|| operator == StringMatches.INSTANCE
 						|| operator == StringStartsWith.INSTANCE
 						|| operator == StringIsPrefixOf.INSTANCE
-						|| operator == StringIsSuffixOf.INSTANCE)) {
+						|| operator == StringIsSuffixOf.INSTANCE
+						|| operator == StringIsSubstringOf.INSTANCE)) {
 			Set<BinaryExpression> constraints = oracle.constraints(this, expression, pp);
 			return generate(constraints, pp, oracle);
 		}
 
-		if (operator == TypeCheck.INSTANCE) {
-			Set<Type> types = oracle.getRuntimeTypesOf(expression.getLeft(), pp);
-			Set<Type> target = oracle.getRuntimeTypesOf(expression.getRight(), pp);
-			if (target.equals(types) || target.containsAll(types))
-				// all expression types are allowed
-				return Satisfiability.SATISFIED;
-			Collection<Type> intersection = CollectionUtils.intersection(types, target);
-			if (!intersection.isEmpty())
-				// some expression types are allowed
-				return Satisfiability.UNKNOWN;
-			return Satisfiability.NOT_SATISFIED;
-		}
+		if (operator == TypeCheck.INSTANCE)
+			return typeCheck(expression, pp, oracle);
 
 		if (operator == LogicalAnd.INSTANCE)
 			return left.and(right);
@@ -355,5 +348,59 @@ public class BooleanPowerset
 			}
 
 		return Satisfiability.UNKNOWN;
+	}
+
+	/**
+	 * Decides a {@link TypeCheck}: whether the runtime types of the value are
+	 * instances of the types of the type tokens the second operand evaluates to
+	 * (see {@link Type#allInstances(TypeSystem)}). Several tokens are
+	 * alternatives: the value is surely an instance only if it is one of every
+	 * token, and surely not one only if it is not one of any token.
+	 */
+	private static Satisfiability typeCheck(
+			BinaryExpression expression,
+			ProgramPoint pp,
+			SemanticOracle oracle)
+			throws SemanticException {
+		Set<Type> types = oracle.getRuntimeTypesOf(expression.getLeft(), pp);
+		Set<Type> tokens = oracle.getRuntimeTypesOf(expression.getRight(), pp);
+		if (types.isEmpty() || tokens.isEmpty())
+			return Satisfiability.UNKNOWN;
+		TypeSystem ts = pp.getProgram().getTypes();
+		Set<Type> any = new HashSet<>();
+		Set<Type> always = null;
+		for (Type token : tokens) {
+			if (!(token instanceof TypeTokenType))
+				// not a type condition
+				return Satisfiability.UNKNOWN;
+			Set<Type> instances = new HashSet<>();
+			for (Type t : ((TypeTokenType) token).getTypes()) {
+				Set<Type> of = t.allInstances(ts);
+				if (of == null)
+					// the instances of the type are not known
+					return Satisfiability.UNKNOWN;
+				instances.addAll(of);
+			}
+			any.addAll(instances);
+			if (always == null)
+				always = instances;
+			else
+				always.retainAll(instances);
+		}
+		boolean some = false, all = true;
+		for (Type t : types)
+			if (t.isUntyped()) {
+				// an unknown type might be an instance or not
+				some = true;
+				all = false;
+			} else {
+				if (any.contains(t))
+					some = true;
+				if (!always.contains(t))
+					all = false;
+			}
+		if (all)
+			return Satisfiability.SATISFIED;
+		return some ? Satisfiability.UNKNOWN : Satisfiability.NOT_SATISFIED;
 	}
 }
